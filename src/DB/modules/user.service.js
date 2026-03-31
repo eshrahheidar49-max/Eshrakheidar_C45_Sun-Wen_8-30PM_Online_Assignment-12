@@ -19,38 +19,40 @@ import { Hash } from "../../common/utils/security/hash.security.js";
 import { SALT_ROUNDS, SECRETE_KEY } from "../../../config/config.service.js";
 
 export const signUp = async (req, res, next) => {
-  const { userName, email, password, gender, phone } = req.body;
+   console.log(req.file);
+  // const { userName, email, password, gender, phone } = req.body;
 
-  // check email exist
-  const existUser = await db_service.findOne({
-    model: userModel,
-    filter: { email },
-  });
+  
+  // // check email exist
+  // const existUser = await db_service.findOne({
+  //   model: userModel,
+  //   filter: { email },
+  // });
 
-  if (existUser) {
-    throw new Error("email already exist", { cause: 409 });
-  }
-  if (!password) {
-    throw new Error("Password is required", { cause: 400 });
-  }
-  // create user
-  const user = await db_service.create({
-    model: userModel,
-    data: {
-      userName,
-      email,
-      password: Hash({plain_text:password,SALT_ROUNDS}),
-      gender,
-      phone: encrypt(phone),
-    },
-  });
+  // if (existUser) {
+  //   throw new Error("email already exist", { cause: 409 });
+  // }
+  // if (!password) {
+  //   throw new Error("Password is required", { cause: 400 });
+  // }
+  // // create user
+  // const user = await db_service.create({
+  //   model: userModel,
+  //   data: {
+  //     userName,
+  //     email,
+  //     password: Hash({ plain_text: password, SALT_ROUNDS }),
+  //     gender,
+  //     phone: encrypt(phone),
+  //   },
+  // });
 
-  responseSuccess({
-    res,
-    status: 201,
-    message: "Success SignUp",
-    data: user,
-  });
+  // responseSuccess({
+  //   res,
+  //   status: 201,
+  //   message: "Success SignUp",
+  //   data: user,
+  // });
 };
 export const signUpWithGmail = async (req, res, next) => {
   const { idToken } = req.body;
@@ -109,13 +111,16 @@ export const logIn = async (req, res, next) => {
   if (!user) {
     throw new Error("User Not exist", { cause: 409 });
   }
-  const match = compare({palin_text:password,cipher_text:user.password});
+  const match = await compare({
+    palin_text: password,
+    cipher_text: user.password,
+  });
   if (!match) {
     throw new Error("Wrong password", { cause: 400 });
   }
   const access_token = GenerateToken({
     payload: { id: user._id, email: user.email },
-    secret_key:SECRETE_KEY,
+    secret_key: SECRETE_KEY,
     options: {
       expiresIn: 60 * 60, //يعني هيبوظ امتي
       noTimestamp: true, //لو عايزة اشيل ال iat(intiate at)
@@ -136,9 +141,9 @@ export const logIn = async (req, res, next) => {
 export const getProfile = async (req, res, next) => {
   responseSuccess({
     res,
-    data: user,
+    data: req.user,
   });
   console.log(req.user);
 
-  console.log("LOGIN ERROR 👉", error);
+  // console.log("LOGIN ERROR 👉", error);
 };

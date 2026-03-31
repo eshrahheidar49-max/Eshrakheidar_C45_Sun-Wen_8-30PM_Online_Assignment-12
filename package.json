@@ -2,10 +2,10 @@
   "name": "saraha",
   "version": "1.0.0",
   "description": "",
-  "main": "./src/js",
+  "main": "./src/main.js",
   "scripts": {
-    "start:dev": "cross-env NODE_ENV=development &&  node --watch-path=. ./src/main.js",
-    "start:prod": "cross-env NODE_ENV=production &&  node  ./src/main.js"
+    "start:dev": "cross-env NODE_ENV=development node --watch-path=. ./src/main.js",
+    "start:prod": "cross-env NODE_ENV=production node ./src/main.js"
   },
   "keywords": [],
   "author": "",
@@ -18,8 +18,10 @@
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
     "google-auth-library": "^10.6.1",
+    "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.2.0",
+    "multer": "^2.1.1",
     "uuid": "^13.0.0"
   }
 }
