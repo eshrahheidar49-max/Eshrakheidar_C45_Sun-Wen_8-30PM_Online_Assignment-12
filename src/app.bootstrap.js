@@ -8,6 +8,8 @@ const app = express();
 
 const bootstrap = () => {
   app.use(cors());
+  app.use("/uploads", express.static("uploads")); // ✅ ضيفه هنا
+
   app.use(express.json()); // handle coming data in buffer formate
 
   app.get("/", (req, res, next) => {
@@ -27,11 +29,18 @@ const bootstrap = () => {
     //   .json({ message: "URL " + req.originalUrl + " is not found....😢 " });
   });
   //Error Handling
-  app.use((err,req,res,next)=>{
-    console.log(err.stack);
-    res.status(err.cause || 500).json({message:err.message
-    ,stack :err.stack, error :err
-      });
+//   app.use((err,req,res,next)=>{
+//     console.log(err.stack);
+//     res.status(err.cause || 500).json({message:err.message
+//     ,stack :err.stack, error :err
+//       });
+// });
+app.use((err, req, res, next) => {
+  console.log("ERROR 👉", err.message);
+  return res.status(err.cause?.status || 400).json({
+    message: err.message, // ✅ بس الـ message
+    stack: process.env.NODE_ENV === "development" ? err.stack : undefined,
+  });
 });
 //  app.use((error, req, res, next) => {
 //   const status = error.cause?.status ?? 500;

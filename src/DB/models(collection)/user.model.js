@@ -1,20 +1,23 @@
 import mongoose from "mongoose";
-import { GenderEnum, providerEnum, RoleEnum } from "../../common/Enum/user.enum.js";
-import { type } from "node:os";
+import {
+  GenderEnum,
+  providerEnum,
+  RoleEnum,
+} from "../../common/Enum/user.enum.js";
 
 const userSchema = new mongoose.Schema(
   {
     firstName: {
       type: String,
-      required: true,
-      minlength: 3,
+      //  required: true,
+
       maxLength: 10,
       trim: true,
     },
     lastName: {
       type: String,
-      required: true,
-      minlength: 3,
+      //  required: true,
+
       maxLength: 10,
       trim: true,
     },
@@ -45,8 +48,9 @@ const userSchema = new mongoose.Schema(
       type: String,
     },
     profilePicture: {
-      type: String,
-      //string => link of picture
+     
+      secure_url:{type:String , require:true},
+      public_id:{type:String , require:true},
     },
     confirmed: Boolean,
     provider: {
@@ -54,11 +58,16 @@ const userSchema = new mongoose.Schema(
       enum: Object.values(providerEnum),
       default: providerEnum.system,
     },
-     role: {
+    role: {
       type: String,
       enum: Object.values(RoleEnum),
-      default:RoleEnum.user,
+      default: RoleEnum.user,
     },
+    coverpicture: [{
+      
+      secure_url:{type:String , require:true},
+      public_id:{type:String , require:true},
+    }],
   },
   {
     timestamps: true,
@@ -74,10 +83,10 @@ userSchema
     return this.firstName + " " + this.lastName;
   })
   .set(function (v) {
-    this.firstName = v.split(" ")[0]; // باخد من v واقسمها علي خسب المسافة هيطلعلي اراي باخد اول واحد فيها [0]
-    this.lastName = v.split(" ")[1];
+    const parts = v.split(" ");
+    this.firstName = parts[0];
+    this.lastName = parts[1] || ""; // ✅ مش هيكسر لو مفيش مسافة
   });
 
 const userModel = mongoose.models.user || mongoose.model("user", userSchema);
-
 export default userModel;

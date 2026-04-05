@@ -3,8 +3,7 @@ import bootstrap from "./app.bootstrap.js";
 bootstrap();
 
 
-//console.log(GenderEnum.values);
-//console.log(Object.values(GenderEnum));
-
-//console.log("123456@werty678965#dfghuytr5$dda".length);
-//mongodb://localhost:27017/SarahaApp
+// cloudname=dwgcg3ncb
+//api key =688685633844547
+	
+//API Secret=hKVORE-uaneqUMqHK6Kzvuhpin4

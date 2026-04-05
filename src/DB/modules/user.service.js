@@ -2,148 +2,376 @@ import userModel from "../models(collection)/user.model.js";
 import * as db_service from "../../DB/db.service.js";
 import { providerEnum } from "../../common/Enum/user.enum.js";
 import { responseSuccess } from "../../common/utils/response.success.js";
-import {
-  decrypt,
-  encrypt,
-} from "../../common/utils/security/Encrypt.security.js";
-import { hashSync, compareSync, hash, compare } from "bcrypt";
+import { encrypt } from "../../common/utils/security/Encrypt.security.js";
 import { v4 as uuidv4 } from "uuid";
 import { OAuth2Client } from "google-auth-library";
-
-import Jwt from "jsonwebtoken";
 import {
   GenerateToken,
   VerifyToken,
 } from "../../common/utils/token.service.js";
-import { Hash } from "../../common/utils/security/hash.security.js";
-import { SALT_ROUNDS, SECRETE_KEY } from "../../../config/config.service.js";
+import {
+  hashPassword,
+  comparePassword,
+} from "../../common/utils/security/hash.security.js"; // ✅ import comparePassword من hash.security
+import {
+  ACCESS_SECRETE_KEY,
+  REFRESH_SECRETE_KEY,
+  SALT_ROUNDS,
+} from "../../../config/config.service.js";
+import cloudinary from "../../../config/cloudinary.js";
 
 export const signUp = async (req, res, next) => {
-   console.log(req.file);
-  // const { userName, email, password, gender, phone } = req.body;
+  try {
+    const { userName, email, password, gender, phone } = req.body;
 
-  
-  // // check email exist
-  // const existUser = await db_service.findOne({
-  //   model: userModel,
-  //   filter: { email },
-  // });
+    const existUser = await db_service.findOne({
+      model: userModel,
+      filter: { email },
+    });
 
-  // if (existUser) {
-  //   throw new Error("email already exist", { cause: 409 });
-  // }
-  // if (!password) {
-  //   throw new Error("Password is required", { cause: 400 });
-  // }
-  // // create user
-  // const user = await db_service.create({
-  //   model: userModel,
-  //   data: {
-  //     userName,
-  //     email,
-  //     password: Hash({ plain_text: password, SALT_ROUNDS }),
-  //     gender,
-  //     phone: encrypt(phone),
-  //   },
-  // });
+    if (existUser)
+      return next(new Error("email already exist", { cause: 409 }));
 
-  // responseSuccess({
-  //   res,
-  //   status: 201,
-  //   message: "Success SignUp",
-  //   data: user,
-  // });
-};
-export const signUpWithGmail = async (req, res, next) => {
-  const { idToken } = req.body;
-  const client = new OAuth2Client();
+    if (!password)
+      return next(new Error("Password is required", { cause: 400 }));
 
-  const ticket = await client.verifyIdToken({
-    idToken: idToken,
-    audience:
-      "906908698604-spulv6urv60qdg08if275djs0ghnafhv.apps.googleusercontent.com",
-  });
-  const payload = ticket.getPayload();
-  const userid = payload["sub"];
-  const { email, email_verified, name, picture } = payload; //بنعمل destructing لل payload
-  let user = await db_service.findOne({
-    model: userModel,
-    filter: { email },
-  });
-  //signUp
-  if (!user) {
-    user = await db_service.create({
+    const profilePicture = await cloudinary.uploader.upload(req.file.path, {
+      folder: "saraha/users",
+    });
+
+    const user = await db_service.create({
       model: userModel,
       data: {
-        email: email,
-        confirmed: email_verified,
-        userName: name,
-        profilePicture: picture,
-        provider: providerEnum.google, // عشان انا حطاله قيمة default =system
+        userName,
+        email,
+        password: hashPassword({
+          plain_text: password,
+          saltRounds: SALT_ROUNDS,
+        }),
+        gender,
+        phone: phone ? encrypt(phone) : null,
+        profilePicture: {
+          secure_url: profilePicture.secure_url,
+          public_id: profilePicture.public_id,
+        },
       },
     });
+
+    responseSuccess({
+      res,
+      status: 201,
+      message: "Success SignUp",
+      data: user,
+    });
+  } catch (err) {
+    console.log("❌ SIGNUP ERROR:", err);
+    next(err);
   }
-  //ممكن اليوزر يكون موجود فعلا بس عامل ساين اب عن طريق السيستم
-  if (user.provider == providerEnum.system) {
-    throw new Error(
-      "you can not login from google cause you signup from using system",
-      { cause: 400 },
-    );
+};
+
+export const signUpWithGmail = async (req, res, next) => {
+  try {
+    const { idToken } = req.body;
+    const client = new OAuth2Client();
+
+    const ticket = await client.verifyIdToken({
+      idToken,
+      audience:
+        "906908698604-spulv6urv60qdg08if275djs0ghnafhv.apps.googleusercontent.com",
+    });
+
+    const payload = ticket.getPayload();
+    const { email, email_verified, name, picture } = payload;
+
+    let user = await db_service.findOne({
+      model: userModel,
+      filter: { email },
+    });
+
+    // ✅ لو موجود بالـ system مش هيقدر يدخل بـ google
+    if (user && user.provider === providerEnum.system) {
+      return next(
+        new Error("You signed up with system, please login normally", {
+          cause: 400,
+        }),
+      );
+    }
+
+    // ✅ لو مش موجود نعمله signUp
+    if (!user) {
+      user = await db_service.create({
+        model: userModel,
+        data: {
+          email,
+          confirmed: email_verified,
+          userName: name,
+          profilePicture: picture,
+          provider: providerEnum.google,
+        },
+      });
+    }
+
+    const access_token = GenerateToken({
+      payload: { id: user._id, email: user.email },
+      secret_key: ACCESS_SECRETE_KEY,
+      options: { expiresIn: 60 * 60 },
+    });
+
+    responseSuccess({ res, data: { access_token } });
+  } catch (err) {
+    console.log("❌ GOOGLE LOGIN ERROR:", err);
+    next(err);
   }
-  //login
-  const access_token = GenerateToken({
-    payload: { id: user._id, email: user.email },
-    secret_key: "1@1",
-    options: {
-      expiresIn: 60 * 60, //يعني هيبوظ امتي
-    },
-  });
-  responseSuccess({ res, data: { access_token } });
 };
 
 export const logIn = async (req, res, next) => {
-  const { email, password } = req.body;
-  const user = await db_service.findOne({
-    model: userModel,
-    filter: { email, provider: providerEnum.system },
-    options: {},
-  });
-  if (!user) {
-    throw new Error("User Not exist", { cause: 409 });
-  }
-  const match = await compare({
-    palin_text: password,
-    cipher_text: user.password,
-  });
-  if (!match) {
-    throw new Error("Wrong password", { cause: 400 });
-  }
-  const access_token = GenerateToken({
-    payload: { id: user._id, email: user.email },
-    secret_key: SECRETE_KEY,
-    options: {
-      expiresIn: 60 * 60, //يعني هيبوظ امتي
-      noTimestamp: true, //لو عايزة اشيل ال iat(intiate at)
-      issuer: "http://localhost:3000", //لو عايزة اقول مين الاوثر او مين اللي باعته
-      //notBefore: 60 * 60, // مش هيشتغل قبل ساعة
-      audience: "http://localhost:4000", // لو عايزة اقول مبعوت لمين
-      // jwtid: "12#3", // لو عايزة اديله id علشان لو عايزة اعمل بيه حاجة
-      jwtid: uuidv4(), // طريقة بتنشا id عشوائي عن طريق UUID(third part module)
-    },
-  });
+  try {
+    const { email, password } = req.body;
 
-  // res.status(201).json({ message: "Done", user });
-  responseSuccess({ res, data: { access_token } });
+    const user = await db_service.findOne({
+      model: userModel,
+      filter: { email, provider: providerEnum.system },
+      select: "+password", // ✅ جيب الـ password
+    });
 
-  console.log("LOGIN ERROR 👉", error);
-  throw new Error("Can not create user", { cause: 500 });
+    if (!user) return next(new Error("Invalid credentials", { cause: 404 }));
+
+    // ✅ استخدام comparePassword من hash.security بدل bcrypt مباشرة
+    const match = comparePassword({
+      plain_text: password,
+      cipher_text: user.password,
+    });
+
+    if (!match) return next(new Error("Wrong password", { cause: 400 }));
+
+    const access_token = GenerateToken({
+      payload: { id: user._id, email: user.email },
+      secret_key: ACCESS_SECRETE_KEY,
+      options: { expiresIn: 60 * 60 },
+    });
+
+    const refresh_token = GenerateToken({
+      payload: { id: user._id, email: user.email },
+      secret_key: REFRESH_SECRETE_KEY,
+      options: { expiresIn: "1y" },
+    });
+
+    responseSuccess({ res, data: { access_token, refresh_token } });
+  } catch (err) {
+    console.log("❌ LOGIN ERROR:", err);
+    next(err);
+  }
 };
-export const getProfile = async (req, res, next) => {
-  responseSuccess({
-    res,
-    data: req.user,
-  });
-  console.log(req.user);
 
-  // console.log("LOGIN ERROR 👉", error);
+export const getProfile = async (req, res, next) => {
+  try {
+    responseSuccess({ res, data: req.user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const refreshToken = async (req, res, next) => {
+  try {
+    const { authorization } = req.headers;
+
+    if (!authorization) {
+      return next(new Error("Authorization not exist", { cause: 401 }));
+    }
+
+    // ✅ split(" ") بترجع array - بناخد العنصر [1] مش [1][0]
+    const [prefix, token] = authorization.split(" ");
+
+    if (prefix.toLowerCase() !== "bearer") {
+      return next(new Error("Invalid token prefix", { cause: 401 }));
+    }
+
+    const decoded = VerifyToken({
+      token,
+      secret_key: REFRESH_SECRETE_KEY,
+    });
+
+    if (!decoded?.id) {
+      return next(new Error("Invalid token", { cause: 401 }));
+    }
+
+    const user = await db_service.findOne({
+      model: userModel,
+      filter: { _id: decoded.id },
+    });
+
+    if (!user) {
+      return next(new Error("User not exist", { cause: 404 }));
+    }
+
+    const access_token = GenerateToken({
+      payload: { id: user._id, email: user.email },
+      secret_key: ACCESS_SECRETE_KEY,
+      options: { expiresIn: 60 * 60 },
+    });
+
+    responseSuccess({ res, data: { access_token } });
+  } catch (err) {
+    console.log("❌ REFRESH TOKEN ERROR:", err);
+    next(err);
+  }
+};
+
+export const shareProfile = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const user = await db_service.findOne({
+      model: userModel,
+      filter: { _id: id },
+      select: "profilePicture userName",
+    });
+
+    if (!user) return next(new Error("User not exist", { cause: 404 }));
+
+    responseSuccess({ res, data: user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateProfile = async (req, res, next) => {
+  try {
+    let { firstName, lastName, gender, phone } = req.body; // ✅ firstName و lastName بدل userName
+
+    if (phone) {
+      phone = encrypt(phone);
+    }
+
+    const user = await db_service.findOneAndUpdate({
+      model: userModel,
+      filter: { _id: req.user._id },
+      updates: { firstName, lastName, gender, phone }, // ✅ updates مش update
+    });
+
+    if (!user) return next(new Error("User not exist", { cause: 404 }));
+
+    responseSuccess({ res, data: user });
+  } catch (err) {
+    next(err);
+  }
+};
+export const updatePassword = async (req, res, next) => {
+  try {
+    let { oldPassword, newPassword, cpassword } = req.body;
+
+    //  1. تأكدي إن الـ newPassword والـ cpassword متطابقين
+    if (newPassword !== cpassword)
+      return next(new Error("Passwords do not match", { cause: 400 }));
+
+    //  2. جيبي الـ user مع الـ password عشان تقدري تقارني
+    const user = await db_service.findOne({
+      model: userModel,
+      filter: { _id: req.user._id },
+      select: "+password",
+    });
+
+    if (!user) return next(new Error("User not found", { cause: 404 }));
+
+    //  3. قارني الـ oldPassword بالـ password المحفوظ
+    const match = comparePassword({
+      plain_text: oldPassword,
+      cipher_text: user.password,
+    });
+
+    if (!match) return next(new Error("Invalid old password", { cause: 400 }));
+
+    //  4. عملي هاش للـ newPassword واحفظيه
+    const updatedUser = await db_service.findOneAndUpdate({
+      model: userModel,
+      filter: { _id: req.user._id },
+      updates: {
+        password: hashPassword({ plain_text: newPassword, saltRounds: SALT_ROUNDS }),
+      },
+    });
+
+    responseSuccess({ res, data: updatedUser });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const uploadProfilePicture = async (req, res, next) => {
+  try {
+    const newProfilePicture = await cloudinary.uploader.upload(req.file.path, {
+      folder: "saraha/users",
+    });
+
+    const oldPicture = req.user.profilePicture;
+
+    const updatedUser = await db_service.findOneAndUpdate({
+      model: userModel,
+      filter: { _id: req.user._id },
+      updates: {
+        profilePicture: {
+          secure_url: newProfilePicture.secure_url,
+          public_id: newProfilePicture.public_id,
+        },
+        $push: {
+          coverpicture: {
+            secure_url: oldPicture.secure_url,
+            public_id: oldPicture.public_id,
+          },
+        },
+      },
+    });
+
+    responseSuccess({ res, data: updatedUser });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const removeProfilePicture = async (req, res, next) => {
+  try {
+    const { public_id } = req.user.profilePicture;
+
+    if (!public_id)
+      return next(new Error("No profile picture to delete", { cause: 404 }));
+
+    await cloudinary.uploader.destroy(public_id);
+
+    const updatedUser = await db_service.findOneAndUpdate({
+      model: userModel,
+      filter: { _id: req.user._id },
+      updates: {
+        profilePicture: {
+          secure_url: null,
+          public_id: null,
+        },
+      },
+    });
+
+    responseSuccess({ res, message: "Profile picture deleted", data: updatedUser });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const countVist = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const user = await db_service.findOneAndUpdate({
+      model: userModel,
+      filter: { _id: id },
+      updates: { $inc: { visitCount: 1 } },
+    });
+
+    if (!user) return next(new Error("User not exist", { cause: 404 }));
+
+    const data =
+      req.user?.role === "admin"
+        ? user
+        : { ...user._doc, visitCount: undefined };
+
+    responseSuccess({ res, data });
+  } catch (err) {
+    next(err);
+  }
 };

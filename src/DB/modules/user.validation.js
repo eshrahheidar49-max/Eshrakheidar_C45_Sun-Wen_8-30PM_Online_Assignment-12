@@ -1,45 +1,68 @@
 //جوا الفايل دا هنحط كل الاسكيما بتاعة اليورز
 import joi from "joi";
-import { GenderEnum } from "../../common/Enum/user.enum.js";
+import { general_Rules } from "../../common/utils/generalRules.js";
+import Joi from "joi";
 
 export const signUpSchema = {
   body: joi
     .object({
-      userName: joi.string().valid("Ahmed").insensitive().uppercase().required(),
-      email: joi.string().email({tlds:{allow:["outlook"]}}).required(),
-      //tdls مهم ذاكريه
-      password: joi.string().min(5),
-      age: joi.number().min(16).integer().positive(),
-      gender: joi.string().valid(...Object.values(GenderEnum)),
-     // DOB:joi.date(),
-      skills:joi.array().items(joi.object({
-        name:joi.string(),
-        level:joi.string()
-      })).required(),
-      favskill:joi.object().valid(joi.in("skills")).required()
+      userName: general_Rules.userName.required(),
+      email: general_Rules.email.required(),
+
+      password: general_Rules.password.required(),
+      cpassword: general_Rules.cpassword.required,
+      age: general_Rules.age,
+      gender: general_Rules.gender,
+      phone: general_Rules.phone.required(),
     })
     .required(),
-  // query: joi
+  // دا في حالة اني بستخدم single
+  file: general_Rules.fileobject.required(),
+  // في حالة اني بستخدم array
+  // files: joi.array().max(2).items(general_Rules.fileobject).required(),
+  // // في حالة اني بستخدم fields
+  // files: joi
   //   .object({
-  //     x: joi.number().min(5).required(),
+  //     profilePicture: joi.array().max(1).items(general_Rules.fileobject),
+  //     coverpicture: joi.array().max(4).items(general_Rules.fileobject),
   //   })
   //   .required(),
 };
 export const signInSchema = {
   body: joi
     .object({
-      // userName: joi.string().min(10).max(40).required(),
-      email: joi.string().required(),
-      password: joi.string().min(5).required(),
+      email: general_Rules.email.required(),
+      password: general_Rules.password.required(),
     })
     .required(),
 };
+export const shareProfileSchema = {
+  params: joi
+    .object({
+      id: general_Rules.id.required(),
+    })
+    .required(),
+};
+export const updateProfileSchema = {
+  body: joi
+    .object({
+      firstName: general_Rules.userName.required(),
+      lastName: general_Rules.userName.required(),
 
-//دا الشكل القديم
-//   export const signInSchema = joi
-//   .object({
-//     // userName: joi.string().min(10).max(40).required(),
-//     email: joi.string(),
-//     password: joi.string().min(5),
-//   })
-//   .required();
+      gender: general_Rules.gender.required(),
+      phone: general_Rules.phone.required(),
+    })
+    .required(),
+};
+export const updatePasswordSchema = {
+  body: joi
+    .object({
+      oldPassword: general_Rules.password.required(),
+      newPassword: general_Rules.password.required(),
+      cPassword: Joi.string().valid(Joi.ref("newPassword")).required().messages({
+        "any.only": "Passwords do not match",
+        // لاني عايزاه يبقي زي الباسورد الجديد
+      }),
+    })
+    .required(),
+};
